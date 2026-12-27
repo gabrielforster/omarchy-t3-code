@@ -2,12 +2,20 @@
 
 An Omarchy bar widget for the local T3 Code host. Left-click **T3** for threads, right-click for devices, or use the tabs. Scroll through the list and click a thread to open it in T3 Code.
 
+![T3 Code popup with fictional pending, working and completed threads](preview.png)
+
+The preview uses fictional data. This is an independent community plugin.
+
+> **AI disclosure** — Most of this plugin’s code was generated with OpenAI Codex.
+
 ## Install
 
-With SSH access to the GitHub repository, run this on each Omarchy machine.
+Use Omarchy with Quickshell plugin support and a local T3 Code installation with the v2 database. Thread tracking requires Python 3 with SQLite 3.38 or newer. Live device status also requires Node.js 24.2 or newer and the `t3` CLI. No npm packages are needed.
+
+Omarchy plugins run with your user permissions. Review the code and [device access behavior](#device-status) before installing.
 
 ```sh
-omarchy plugin add git@github.com:gabrielforster/omarchy-t3-code.git --enable
+omarchy plugin add https://github.com/gabrielforster/omarchy-t3-code --enable
 ```
 
 Choose a bar section when prompted. Start T3 Code once to initialize its local database. The widget checks dependencies on startup and when you open the popup. It uses the shell’s PATH and never installs packages or requests administrator privileges.
@@ -19,6 +27,10 @@ Choose a bar section when prompted. Start T3 Code once to initialize its local d
 | `notify-send`, `gtk-launch` or the T3 desktop handler | The corresponding notification switch, launcher or thread links are disabled or hidden. |
 
 Reopen the popup after installing dependencies. If you changed PATH, make sure the running Omarchy shell has received the new environment.
+
+## Update or remove
+
+To remove the plugin, run `omarchy plugin remove io.github.gabrielforster.t3-code`. Your T3 data stays in place.
 
 Update a Git-managed install with `omarchy plugin update io.github.gabrielforster.t3-code`. If you already installed a local copy with `./install.sh`, keep using that script to update it or remove the local copy before adding the Git version.
 
@@ -85,3 +97,7 @@ omarchy agent look plugin .
 ```
 
 English and Brazilian Portuguese are included. Other locales fall back to English.
+
+## License
+
+[MIT License](LICENSE) © 2026 Gabriel Rocha.

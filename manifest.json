@@ -4,6 +4,7 @@
   "name": "T3 Code",
   "version": "1.0.0",
   "author": "gabrielforster",
+  "license": "MIT",
   "description": "Track T3 Code threads and device sessions on this host",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Tracker.qml" },
