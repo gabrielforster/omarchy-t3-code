@@ -158,7 +158,11 @@ def snapshot():
     with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1) as db:
         if sys.argv[1:] == ["devices"]:
             return dict(hostIcon=host_icon(HOME), groups=devices(db))
-        return threads(db, (HOME / "environment-id").read_text().strip(), sys.argv[1:] != ["summary"])
+        result = threads(db, (HOME / "environment-id").read_text().strip(),
+                         details=sys.argv[1:] != ["summary"])
+        # A running shell can retain the previous QML after an update.
+        # Its no-argument command expects just the three (now bounded) arrays.
+        return result if sys.argv[1:] else result["groups"]
 
 
 if __name__ == "__main__":

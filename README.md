@@ -32,7 +32,7 @@ Reopen the popup after installing dependencies. If you changed PATH, make sure t
 
 To remove the plugin, run `omarchy plugin remove io.github.gabrielforster.t3-code`. Your T3 data stays in place.
 
-Update a Git-managed install with `omarchy plugin update io.github.gabrielforster.t3-code`. If you already installed a local copy with `./install.sh`, keep using that script to update it or remove the local copy before adding the Git version.
+Update a Git-managed install with `omarchy plugin update io.github.gabrielforster.t3-code`. If the old layout remains cached, run `omarchy restart shell` after unlocking your desktop. If you already installed a local copy with `./install.sh`, keep using that script to update it or remove the local copy before adding the Git version.
 
 ## Using the widget
 
@@ -85,7 +85,7 @@ T3's internal schema can change. A question mark on the bar means the thread sna
 
 ```sh
 bash check.sh
-python3 tracker.py
+python3 tracker.py details
 python3 tracker.py devices
 ```
 

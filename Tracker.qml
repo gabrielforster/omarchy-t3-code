@@ -134,7 +134,7 @@ BarWidget {
   }
   Process {
     id: threadReader
-    command: root.showRows ? ["python3", root.helper] : ["python3", root.helper, "summary"]
+    command: root.showRows ? ["python3", root.helper, "details"] : ["python3", root.helper, "summary"]
     onExited: {
       // A summary can finish just after the user opens Threads.
       if (root.showRows && root.threads && !root.threads.groups) Qt.callLater(root.refresh)
