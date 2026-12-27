@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.gabrielforster.t3-code",
+  "name": "T3 Code",
+  "version": "1.0.0",
+  "author": "gabrielforster",
+  "description": "Track T3 Code threads and device sessions on this host",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Tracker.qml" },
+  "barWidget": {
+    "displayName": "T3 Code",
+    "description": "Thread activity, pending requests and connected devices",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
