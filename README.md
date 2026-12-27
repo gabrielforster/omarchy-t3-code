@@ -45,6 +45,8 @@ The bar separates pending (amber), failed (red) and working (blue) counts. The T
 | Done | Threads whose latest run completed. |
 | Devices | Connected sessions in green, offline sessions with their last connection times, and trusted devices without a session. |
 
+Each status has its own scrollbar. Scroll over a list or drag its thumb to see the 20 most recent threads in that status. The section heading and bar count every matching thread, including failures outside the visible list. Open T3 Code to browse older threads.
+
 Counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
 
 **Notify when work stops** sends a desktop notification when the observed working count drops to zero, including when work pauses for input. The switch applies to this bar instance until the shell reloads. Runs that start and finish between checks can be missed.
@@ -77,7 +79,7 @@ omarchy plugin remove io.github.gabrielforster.t3-code
 
 ## Data and troubleshooting
 
-The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. Device queries only run while viewing Devices. The plugin only connects to the local T3 server and stores no snapshots on disk. Thread titles and device labels are displayed as plain text.
+The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. While the popup is closed or showing Devices, the thread query returns counts only. Opening Threads fetches up to 20 rows per status from SQLite. Device queries only run while viewing Devices. The plugin only connects to the local T3 server and stores no snapshots on disk. Thread titles and device labels are displayed as plain text.
 
 T3's internal schema can change. A question mark on the bar means the thread snapshot is unavailable. Check that the data directory is correct and that T3 has initialized its database. The following diagnostics print local display data, which may include private titles.
 

@@ -10,21 +10,60 @@ from urllib.parse import quote
 
 HOME = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3") / "userdata"
 ID = re.compile(r"[a-zA-Z0-9_:-]{1,128}")
-THREADS = """
-SELECT t.thread_id, substr(t.title,1,200), substr(p.title,1,100),
-       r.status, unixepoch(coalesce(r.completed_at,r.requested_at,t.updated_at)),
-       (SELECT kind FROM orchestration_v2_projection_runtime_requests q
-        WHERE q.thread_id=t.thread_id AND q.status='pending'
-        ORDER BY created_at DESC LIMIT 1) AS request
-FROM orchestration_v2_projection_threads t
-LEFT JOIN projection_projects p ON p.project_id=t.project_id
-LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
-    SELECT run_id FROM orchestration_v2_projection_runs
-    WHERE thread_id=t.thread_id AND status <> 'rolled_back'
-    ORDER BY ordinal DESC LIMIT 1)
-WHERE t.archived_at IS NULL AND t.deleted_at IS NULL
-  AND json_extract(t.payload_json,'$.settledAt') IS NULL
-ORDER BY coalesce(r.completed_at,r.requested_at,t.updated_at) DESC
+ROW_LIMIT = 20
+GROUPS = ("pending", "working", "done")
+
+# Classify once within the snapshot. Only fetch display text for the top
+# rows, and skip sorting and display joins entirely for bar-only refreshes.
+CLASSIFIED = """
+WITH latest AS MATERIALIZED (
+    SELECT t.thread_id, r.status,
+           coalesce(r.completed_at,r.requested_at,t.updated_at) AS stamp,
+           (SELECT kind FROM orchestration_v2_projection_runtime_requests q
+            WHERE q.thread_id=t.thread_id AND q.status='pending'
+            ORDER BY created_at DESC LIMIT 1) AS request
+    FROM orchestration_v2_projection_threads t
+    LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
+        SELECT run_id FROM orchestration_v2_projection_runs
+        WHERE thread_id=t.thread_id AND status <> 'rolled_back'
+        ORDER BY ordinal DESC LIMIT 1)
+    WHERE t.archived_at IS NULL AND t.deleted_at IS NULL
+      AND json_extract(t.payload_json,'$.settledAt') IS NULL
+), classified AS MATERIALIZED (
+    SELECT thread_id, stamp,
+           CASE WHEN request IS NOT NULL THEN 'pending'
+                WHEN status IN ('running','starting','preparing','queued') THEN 'working'
+                WHEN status='completed' THEN 'done'
+                ELSE 'pending' END AS bucket,
+           CASE WHEN request='user_input' THEN 'input'
+                WHEN request IS NOT NULL THEN 'approval'
+                WHEN status='completed' THEN 'done'
+                WHEN status IN ('running','starting','preparing','queued','failed',
+                                'cancelled','interrupted','waiting') THEN status
+                ELSE 'idle' END AS reason
+    FROM latest
+)
+"""
+TOTALS = """
+SELECT bucket, count(*), sum(reason='failed'), NULL, NULL, NULL, NULL, NULL
+FROM classified GROUP BY bucket
+"""
+# GROUPS contains only fixed, internal SQL literals.
+TOP_ROWS = " UNION ALL ".join(
+    f"""SELECT * FROM (SELECT * FROM classified WHERE bucket='{bucket}'
+                       ORDER BY stamp DESC, thread_id LIMIT :limit)"""
+    for bucket in GROUPS
+)
+DETAILS = f"""
+UNION ALL
+SELECT * FROM (
+    SELECT c.bucket, NULL, NULL, c.thread_id, substr(t.title,1,200),
+           substr(p.title,1,100), c.reason, unixepoch(c.stamp)
+    FROM ({TOP_ROWS}) c
+    JOIN orchestration_v2_projection_threads t ON t.thread_id=c.thread_id
+    LEFT JOIN projection_projects p ON p.project_id=t.project_id
+    ORDER BY c.stamp DESC, c.thread_id
+)
 """
 
 
@@ -32,28 +71,21 @@ def clean(value):
     return " ".join((value or "").split())[:160]
 
 
-def classify(status, request):
-    if request:
-        return "pending", "input" if request == "user_input" else "approval"
-    if status in ("running", "starting", "preparing", "queued"):
-        return "working", status
-    if status == "completed":
-        return "done", "done"
-    if status in ("failed", "cancelled", "interrupted", "waiting"):
-        return "pending", status
-    return "pending", "idle"
-
-
-def threads(db, environment):
-    groups = {key: [] for key in ("pending", "working", "done")}
-    for tid, title, project, status, at, request in db.execute(THREADS):
-        group, reason = classify(status, request)
+def threads(db, environment, details=True):
+    totals = dict.fromkeys((*GROUPS, "failed"), 0)
+    groups = {key: [] for key in GROUPS}
+    query = CLASSIFIED + TOTALS + (DETAILS if details else "")
+    for group, count, failed, tid, title, project, reason, at in db.execute(query, {"limit": ROW_LIMIT}):
+        if count is not None:
+            totals[group] = count
+            totals["failed"] += failed
+            continue
         link = ""
         if ID.fullmatch(environment) and ID.fullmatch(tid):
             link = f"t3code://threads/{quote(environment)}/{quote(tid)}"
         groups[group].append(dict(title=clean(title), detail=clean(project),
                                   reason=reason, at=at, link=link))
-    return groups
+    return dict(totals=totals, groups=groups if details else None)
 
 
 MACHINES = ("desktop", "laptop", "server", "cloud", "linux", "mac-mini", "mac-studio")
@@ -126,7 +158,7 @@ def snapshot():
     with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1) as db:
         if sys.argv[1:] == ["devices"]:
             return dict(hostIcon=host_icon(HOME), groups=devices(db))
-        return threads(db, (HOME / "environment-id").read_text().strip())
+        return threads(db, (HOME / "environment-id").read_text().strip(), sys.argv[1:] != ["summary"])
 
 
 if __name__ == "__main__":

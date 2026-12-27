@@ -42,5 +42,6 @@
   "python": "Install Python 3 with SQLite 3.38+",
   "start": "Start T3 Code, then reopen this panel",
   "node": "Live status needs Node.js 24.2+",
-  "cli": "Live status needs the t3 CLI"
+  "cli": "Live status needs the t3 CLI",
+  "latest": "Latest %1"
 }

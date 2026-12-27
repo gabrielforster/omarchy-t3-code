@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
@@ -29,17 +30,35 @@ BarWidget {
   readonly property bool watching: popupOpen && showDevices
   readonly property var devices: liveDevices || savedDevices
   property double now: Date.now()
-  readonly property var dataSet: showDevices ? devices : threads
-  readonly property int pending: threads ? threads.pending.length : 0
-  readonly property int working: threads ? threads.working.length : 0
-  readonly property int failed: threads ? threads.pending.filter(t => t.reason === "failed").length : 0
+  readonly property bool showRows: popupOpen && !showDevices
+  readonly property var dataSet: showDevices ? devices : showRows ? threads?.groups : null
+  // Share six visible row slots fairly. Short sections give spare slots
+  // to longer ones, keeping all three headings on screen at normal sizes.
+  readonly property var slotsByGroup: {
+    const sizes = {}
+    const keys = Object.keys(dataSet || {})
+    for (const key of keys) sizes[key] = 0
+    let free = 6
+    for (let pass = 0; pass < 6 && free; pass++) {
+      for (const key of keys) {
+        if (free && sizes[key] < dataSet[key].length) {
+          sizes[key]++
+          free--
+        }
+      }
+    }
+    return sizes
+  }
+  readonly property int pending: threads ? threads.totals.pending : 0
+  readonly property int working: threads ? threads.totals.working : 0
+  readonly property int failed: threads ? threads.totals.failed : 0
   readonly property string priority: threads === null || failed ? "failed" : pending ? "pending" :
-    working ? "working" : threads?.done.length ? "done" : ""
+    working ? "working" : threads?.totals.done ? "done" : ""
   readonly property color ink: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
   readonly property string helper: decodeURIComponent(Qt.resolvedUrl("tracker.py").toString().slice(7))
   readonly property string summary: setupHint || (!threads ? strings.t(threads === null ? "error" : "loading")
-    : strings.t("summary").arg(num(pending)).arg(num(working)).arg(num(threads.done.length)))
+    : strings.t("summary").arg(num(pending)).arg(num(working)).arg(num(threads.totals.done)))
   readonly property string deviceSummary: tools && !canStream ? (setupHint || strings.t(tools.live)) :
     !devices ? strings.t(devices === null ? "deviceError" : "loading")
     : liveDevices ? strings.t("live").arg(num(liveDevices.connected.length))
@@ -115,13 +134,17 @@ BarWidget {
   }
   Process {
     id: threadReader
-    command: ["python3", root.helper]
+    command: root.showRows ? ["python3", root.helper] : ["python3", root.helper, "summary"]
+    onExited: {
+      // A summary can finish just after the user opens Threads.
+      if (root.showRows && root.threads && !root.threads.groups) Qt.callLater(root.refresh)
+    }
     stdout: StdioCollector {
       onStreamFinished: {
         let next = root.decode(text)
-        if (next && root.wasWorking && !next.working.length && root.notify && root.tools?.notify)
+        if (next && root.wasWorking && !next.totals.working && root.notify && root.tools?.notify)
           Quickshell.execDetached(["notify-send", "T3 Code", strings.t("finished")])
-        if (next) root.wasWorking = next.working.length > 0
+        if (next) root.wasWorking = next.totals.working > 0
         if (JSON.stringify(root.threads) !== JSON.stringify(next)) root.threads = next
       }
     }
@@ -371,6 +394,7 @@ BarWidget {
       anchors.bottom: footer.top
       width: parent.width
       contentHeight: rows.height
+      interactive: contentHeight > height
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       Column {
@@ -393,6 +417,7 @@ BarWidget {
             id: section
             required property string modelData
             readonly property var entries: root.dataSet?.[modelData] ?? []
+            readonly property int total: root.showDevices ? entries.length : (root.threads?.totals[modelData] ?? 0)
             readonly property color tint: root.tint(modelData === "pending" && root.failed === root.pending
                                                     ? "failed" : modelData, Commons.Color.popups.background)
             visible: entries.length > 0
@@ -401,16 +426,45 @@ BarWidget {
               leftPadding: Style.space(6)
               height: Style.space(34)
               verticalAlignment: Text.AlignVCenter
-              text: strings.t(section.modelData) + "  " + root.num(section.entries.length)
+              text: strings.t(section.modelData) + "  " + root.num(section.total)
               font.bold: true
               color: section.tint
+              width: parent.width
+              Label {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                rightPadding: Style.space(8)
+                visible: section.total > section.entries.length
+                text: strings.t("latest").arg(root.num(section.entries.length))
+                opacity: 0.7
+                font.pixelSize: Style.font.bodySmall
+              }
             }
-            Repeater {
-              model: section.entries
-              Action {
+            ListView {
+              id: statusList
+              width: parent.width
+              height: (root.slotsByGroup[section.modelData] || 0) * Style.space(53)
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+              interactive: count > (root.slotsByGroup[section.modelData] || 0)
+              // Keep scroll positions stable when a poll updates row data.
+              model: section.entries.length
+              currentIndex: -1
+              cacheBuffer: 0
+              Controls.ScrollBar.vertical: Controls.ScrollBar {
+                policy: statusList.interactive ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+                width: Style.space(8)
+                minimumSize: 0.16
+                contentItem: Rectangle {
+                  radius: width / 2
+                  color: Util.alpha(section.tint, parent.pressed ? 0.95 : 0.6)
+                }
+              }
+              delegate: Action {
                 id: row
-                required property var modelData
-                width: parent.width
+                required property int index
+                readonly property var modelData: section.entries[index] || {}
+                width: statusList.width - (statusList.interactive ? Style.space(10) : 0)
                 height: Style.space(53)
                 enabled: !!modelData.link && !!root.tools?.links
                 onClicked: {
@@ -422,7 +476,10 @@ BarWidget {
                   anchors.margins: Style.space(6)
                   spacing: Style.space(10)
                   RunningRing {
-                    visible: section.modelData === "working"
+                    // The software shape renderer can paint beyond a clipped view.
+                    visible: section.modelData === "working" &&
+                      row.y + row.height / 2 - Style.space(8) >= statusList.contentY &&
+                      row.y + row.height / 2 + Style.space(8) <= statusList.contentY + statusList.height
                     Layout.preferredWidth: Style.space(16)
                     Layout.preferredHeight: Style.space(16)
                     Layout.leftMargin: Style.space(3)

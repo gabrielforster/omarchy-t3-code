@@ -42,5 +42,6 @@
   "python": "Instale Python 3 com SQLite 3.38+",
   "start": "Abra o T3 Code e reabra este painel",
   "node": "Ao vivo requer Node.js 24.2+",
-  "cli": "Ao vivo requer a CLI t3"
+  "cli": "Ao vivo requer a CLI t3",
+  "latest": "Últimas %1"
 }

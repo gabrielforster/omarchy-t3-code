@@ -34,12 +34,12 @@ class TrackerTest(unittest.TestCase):
         """)
 
     def test_latest_visible_run_and_links(self):
-        groups = tracker.threads(self.db, "host")
+        groups = tracker.threads(self.db, "host")["groups"]
         self.assertEqual([len(v) for v in groups.values()], [0, 1, 1])
         row = groups["working"][0]
         self.assertEqual(row["link"], "t3code://threads/host/mcp%3Aone")
         self.assertTrue(row["title"].startswith("<img"))
-        self.assertFalse(tracker.threads(self.db, "../bad")["working"][0]["link"])
+        self.assertFalse(tracker.threads(self.db, "../bad")["groups"]["working"][0]["link"])
         qml = Path(__file__).with_name("Tracker.qml").read_text()
         self.assertIn("textFormat: Text.PlainText", qml)
         for line in qml.splitlines():
@@ -49,11 +49,45 @@ class TrackerTest(unittest.TestCase):
     def test_requests_override_run_until_resolved(self):
         self.db.execute("""INSERT INTO orchestration_v2_projection_runtime_requests
                            VALUES ('mcp:one','user_input','pending',1)""")
-        self.assertEqual(tracker.threads(self.db, "host")["pending"][0]["reason"], "input")
+        self.assertEqual(tracker.threads(self.db, "host")["groups"]["pending"][0]["reason"], "input")
         self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='resolved'")
-        self.assertEqual(len(tracker.threads(self.db, "host")["working"]), 1)
-        self.assertEqual(tracker.classify("running", "command"), ("pending", "approval"))
-        self.assertEqual(tracker.classify("failed", None), ("pending", "failed"))
+        self.assertEqual(len(tracker.threads(self.db, "host")["groups"]["working"]), 1)
+        self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='pending', kind='command'")
+        self.assertEqual(tracker.threads(self.db, "host")["groups"]["pending"][0]["reason"], "approval")
+
+    def test_large_history_limits_details_but_counts_hidden_failures(self):
+        self.db.executescript("""
+            DELETE FROM orchestration_v2_projection_threads;
+            DELETE FROM orchestration_v2_projection_runs;
+            CREATE UNIQUE INDEX thread_key ON orchestration_v2_projection_threads(thread_id);
+            CREATE UNIQUE INDEX run_key ON orchestration_v2_projection_runs(run_id);
+            CREATE INDEX latest_run ON orchestration_v2_projection_runs(thread_id,ordinal);
+            WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<3000)
+            INSERT INTO orchestration_v2_projection_threads
+                SELECT printf('id-%d',n), n, 1, datetime(1700000000+n,'unixepoch'), NULL, NULL, '{}'
+                FROM ids;
+            INSERT INTO orchestration_v2_projection_runs
+                SELECT thread_id, thread_id, 1,
+                    CASE WHEN title<=30 THEN 'failed' WHEN title%3=0 THEN 'waiting'
+                         WHEN title%3=1 THEN 'running' ELSE 'completed' END,
+                    updated_at, NULL FROM orchestration_v2_projection_threads;
+        """)
+        full = tracker.threads(self.db, "host")
+        summary = tracker.threads(self.db, "host", details=False)
+        self.assertEqual(summary["totals"], dict(pending=1020, working=990, done=990, failed=30))
+        self.assertEqual(summary["totals"], full["totals"])
+        self.assertIsNone(summary["groups"])
+        for key, newest in (("pending", 3000), ("working", 2998), ("done", 2999)):
+            rows = full["groups"][key]
+            self.assertEqual([int(row["title"]) for row in rows], list(range(newest, newest-60, -3)))
+        self.assertTrue(all(row["reason"] == "waiting" for row in full["groups"]["pending"]))
+        self.assertEqual(len(list(self.db.execute(tracker.CLASSIFIED + tracker.TOTALS + tracker.DETAILS,
+                                                  {"limit": 20}))), 63)
+
+    def test_empty_summary(self):
+        self.db.execute("DELETE FROM orchestration_v2_projection_threads")
+        self.assertEqual(tracker.threads(self.db, "host")["totals"],
+                         dict(pending=0, working=0, done=0, failed=0))
 
     def test_host_icon_prefers_configuration_then_detected_machine(self):
         with tempfile.TemporaryDirectory() as directory, patch("tracker.http.client.HTTPConnection") as http:

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.gabrielforster.t3-code",
   "name": "T3 Code",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "gabrielforster",
   "license": "MIT",
   "description": "Track T3 Code threads and device sessions on this host",
