@@ -45,5 +45,8 @@
   "cli": "Ao vivo requer a CLI t3",
   "latest": "Últimas %1",
   "reply": "Aguarda resposta",
-  "inputSummary": "%1 aguardando resposta · %2 pendentes · %3 em curso · %4 concluídas"
+  "inputSummary": "%1 aguardando resposta · %2 pendentes · %3 em curso · %4 concluídas",
+  "allMachines": "Todas as máquinas",
+  "thisMachine": "Esta máquina",
+  "partial": "Indisponível"
 }

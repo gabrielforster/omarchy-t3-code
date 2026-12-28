@@ -45,5 +45,8 @@
   "cli": "Live status needs the t3 CLI",
   "latest": "Latest %1",
   "reply": "Reply needed",
-  "inputSummary": "%1 input · %2 pending · %3 working · %4 done"
+  "inputSummary": "%1 input · %2 pending · %3 working · %4 done",
+  "allMachines": "All machines",
+  "thisMachine": "This machine",
+  "partial": "Unavailable"
 }

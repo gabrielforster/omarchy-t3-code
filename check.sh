@@ -2,6 +2,8 @@
 # Native Omarchy installs load QML directly. Keep this probe usable without
 # Python, Node, jq, or a running T3 server. Only fixed values cross into QML.
 set -u
+paired=false
+[[ -s "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-t3-code/peers.json" ]] && paired=true
 python=false
 live=ok
 notify=false
@@ -31,5 +33,5 @@ if command -v gtk-launch >/dev/null; then
     done
   done
 fi
-printf '{"python":%s,"data":%s,"live":"%s","notify":%s,"links":%s,"launcher":"%s"}\n' \
-  "$python" "$data" "$live" "$notify" "$links" "$launcher"
+printf '{"paired":%s,"python":%s,"data":%s,"live":"%s","notify":%s,"links":%s,"launcher":"%s"}\n' \
+  "$paired" "$python" "$data" "$live" "$notify" "$links" "$launcher"

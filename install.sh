@@ -10,7 +10,7 @@ if [[ -d "$target/.git" || -L "$target" ]]; then
   exit 1
 fi
 install -Dm644 -t "$target/i18n" i18n/*.json
-install -Dm644 -t "$target" Tracker.qml check.sh tracker.py presence.mjs manifest.json
+install -Dm644 -t "$target" Tracker.qml check.sh machines.py tracker.py presence.mjs manifest.json
 omarchy plugin validate "$target"
 omarchy-shell shell reloadPlugins
 if (( $# == 0 )); then set -- --section right; fi

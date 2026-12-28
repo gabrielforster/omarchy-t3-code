@@ -1,8 +1,8 @@
 # T3 Code for Omarchy
 
-An Omarchy bar widget for the local T3 Code host. Left-click **T3** for threads, right-click for devices, or use the tabs. Scroll through the list and click a thread to open it in T3 Code.
+An Omarchy bar widget for local T3 Code activity and optional cross-machine thread tracking. Left-click **T3** for threads, right-click for devices, or use the tabs. Scroll through the list and click a thread to open it in T3 Code.
 
-![T3 Code popup with fictional input, pending, working and completed threads](preview.png)
+![T3 Code popup with fictional threads from paired machines](preview.png)
 
 The preview uses fictional data. This is an independent community plugin.
 
@@ -48,9 +48,25 @@ The bar separates input (indigo), pending (amber), failed (red) and working (blu
 
 Each status has its own scrollbar. Scroll over a list or drag its thumb to see the 20 most recent threads in that status. The section heading and bar count every matching thread, including failures outside the visible list. Open T3 Code to browse older threads.
 
-Counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. A thread with both an approval and a question stays in Pending until the approval is resolved. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
+By default, counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. A thread with both an approval and a question stays in Pending until the approval is resolved. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
 
 **Notify when work stops** sends a desktop notification when the observed working count drops to zero, including when work pauses for input. The switch applies to this bar instance until the shell reloads. Runs that start and finish between checks can be missed.
+
+### Pair machines (optional)
+
+Both machines need the widget running, Tailscale with a Linux `tailscale0` interface and IPv4, and permission to reach each other on TCP 47383. No SSH or T3 access token is needed. Only pair machines you trust. **Any process on a paired machine can request counts, recent thread and project titles, status, timestamps, machine icon and thread links.** Device sessions stay local. Tailscale encrypts the traffic. The widget checks the peer’s Tailscale node ID on each request and the expected T3 environment ID on the response.
+
+1. On each machine, find its Tailscale host name with `tailscale status --json | jq -r .Self.HostName` and its T3 environment ID with `cat "${T3CODE_HOME:-$HOME/.t3}/userdata/environment-id"`.
+2. On each machine run the command below using the **other** machine’s values. Repeat for up to eight peers.
+
+   ```sh
+   cd ~/.config/omarchy/plugins/io.github.gabrielforster.t3-code
+   python3 -B machines.py pair OTHER_HOST OTHER_ENVIRONMENT_ID
+   ```
+
+3. Reopen the popup on both machines. **All machines** merges the latest 20 rows per status across reachable hosts. Counts include all matching threads. A warning identifies unavailable hosts. Opening a remote thread requires that environment to be linked in the local T3 app.
+
+**This machine** limits the bar and popup to local activity until you switch back or reload the shell. It keeps sharing enabled. To stop sharing, remove `~/.config/omarchy-t3-code/peers.json` (under `$XDG_CONFIG_HOME` if set) and reopen the popup. To revoke one peer, remove its entry on both sides. With no pairing file the widget starts no listener.
 
 ### Device status
 
@@ -80,7 +96,7 @@ omarchy plugin remove io.github.gabrielforster.t3-code
 
 ## Data and troubleshooting
 
-The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. While the popup is closed or showing Devices, the thread query returns counts only. Opening Threads fetches up to 20 rows per status from SQLite. Device queries only run while viewing Devices. The plugin only connects to the local T3 server and stores no snapshots on disk. Thread titles and device labels are displayed as plain text.
+The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. While the popup is closed or showing Devices, the thread query returns counts only. Opening Threads fetches up to 20 rows per status from SQLite. Device queries only run while viewing Devices. T3 server connections stay local. Optional peer connections exchange thread snapshots in memory. Thread titles and device labels are displayed as plain text.
 
 T3's internal schema can change. A question mark on the bar means the thread snapshot is unavailable. Check that the data directory is correct and that T3 has initialized its database. The following diagnostics print local display data, which may include private titles.
 

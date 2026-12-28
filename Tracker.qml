@@ -23,6 +23,11 @@ BarWidget {
   readonly property bool canStream: !!tools?.data && tools.live === "ok"
   readonly property string setupHint: !tools ? strings.t("loading") :
     !tools.python ? strings.t("python") : !tools.data ? strings.t("start") : ""
+  property bool localOnly: false
+  readonly property bool paired: !!tools?.paired && canRead
+  readonly property bool aggregate: paired && !localOnly
+  readonly property string machineHelper: decodeURIComponent(Qt.resolvedUrl("machines.py").toString().slice(7))
+  readonly property bool incomplete: aggregate && !!threads?.unavailable?.length
   property var threads: undefined
   property string hostIcon: "desktop"
   property var savedDevices: undefined
@@ -96,7 +101,12 @@ BarWidget {
   function refresh() {
     now = Date.now()
     if (!canRead) return
-    threadReader.running = true
+    if (threadReader.running) threadReader.again = true
+    else {
+      threadReader.combined = aggregate
+      threadReader.details = showRows
+      threadReader.running = true
+    }
     if (watching && !liveDevices) deviceReader.running = true
   }
   onWatchingChanged: {
@@ -113,6 +123,8 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         root.tools = root.decode(text)
+        if (root.paired && !peerServer.running) peerServer.running = true
+        if (!root.paired) peerServer.running = false
         if (!root.canRead) {
           root.threads = null
           root.savedDevices = null
@@ -136,18 +148,34 @@ BarWidget {
     onTriggered: root.refresh()
   }
   Process {
+    id: peerServer
+    command: ["python3", "-B", root.machineHelper, "serve"]
+    onExited: if (root.paired) serverRetry.restart()
+  }
+  Timer {
+    id: serverRetry
+    interval: 30000
+    onTriggered: if (root.paired && !peerServer.running) peerServer.running = true
+  }
+  Process {
     id: threadReader
-    command: root.showRows ? ["python3", root.helper, "details"] : ["python3", root.helper, "summary"]
+    property bool combined: false
+    property bool details: false
+    property bool again: false
+    command: ["python3", "-B", combined ? root.machineHelper : root.helper, details ? "details" : "summary"]
     onExited: {
-      // A summary can finish just after the user opens Threads.
-      if (root.showRows && root.threads && !root.threads.groups) Qt.callLater(root.refresh)
+      if (again) {
+        again = false
+        Qt.callLater(root.refresh)
+      }
     }
     stdout: StdioCollector {
       onStreamFinished: {
         let next = root.decode(text)
-        if (next && root.wasWorking && !next.totals.working && root.notify && root.tools?.notify)
+        if (threadReader.combined !== root.aggregate) return
+        if (next && !next.unavailable?.length && root.wasWorking && !next.totals.working && root.notify && root.tools?.notify)
           Quickshell.execDetached(["notify-send", "T3 Code", strings.t("finished")])
-        if (next) root.wasWorking = next.totals.working > 0
+        if (next && !next.unavailable?.length) root.wasWorking = next.totals.working > 0
         if (JSON.stringify(root.threads) !== JSON.stringify(next)) root.threads = next
       }
     }
@@ -304,7 +332,7 @@ BarWidget {
         text: "?"
       }
     }
-    tooltipText: "T3 Code · " + root.summary
+    tooltipText: "T3 Code · " + root.summary + (root.incomplete ? " · " + strings.t("partial") : "")
     onPressed: function(mouseButton) {
       let devices = mouseButton === Qt.RightButton
       if (root.popupOpen && devices === root.showDevices) root.close()
@@ -395,6 +423,39 @@ BarWidget {
             }
           }
         }
+      }
+      Row {
+        visible: root.paired && !root.showDevices
+        width: parent.width
+        Repeater {
+          model: ["allMachines", "thisMachine"]
+          Action {
+            required property int index
+            required property string modelData
+            width: parent.width / 2
+            height: Style.space(28)
+            selected: root.localOnly === (index === 1)
+            onClicked: {
+              if (selected) return
+              root.wasWorking = false
+              root.localOnly = index === 1
+              root.threads = undefined
+              root.refresh()
+            }
+            Label {
+              anchors.centerIn: parent
+              text: strings.t(parent.modelData)
+              color: parent.selected ? root.accent : root.ink
+              font.bold: parent.selected
+            }
+          }
+        }
+      }
+      Label {
+        width: parent.width
+        visible: root.incomplete && !root.showDevices
+        text: strings.t("partial") + " · " + (root.threads?.unavailable ?? []).join(", ")
+        color: root.tint("pending", Commons.Color.popups.background)
       }
     }
 
@@ -521,7 +582,8 @@ BarWidget {
                           section.modelData === "connected" ? strings.t("online") :
                           section.modelData === "trusted" ? strings.t("approved") :
                           d.at ? strings.t("seen") : strings.t("never")
-                        return [d.detail, status].filter(Boolean).join(" · ")
+                        const machine = d.machine ? root.deviceGlyph(d.icon) + " " + d.machine : ""
+                        return [machine, d.detail, status].filter(Boolean).join(" · ")
                       }
                     }
                   }

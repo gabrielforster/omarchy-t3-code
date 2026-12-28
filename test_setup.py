@@ -24,7 +24,7 @@ class SetupTest(unittest.TestCase):
         command.chmod(0o755)
 
     def test_no_tools_or_database(self):
-        self.assertEqual(self.probe(), dict(python=False, data=False, live="node",
+        self.assertEqual(self.probe(), dict(paired=False, python=False, data=False, live="node",
                                             notify=False, links=False, launcher=""))
 
     def test_live_dependencies_are_optional(self):
