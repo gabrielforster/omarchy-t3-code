@@ -35,7 +35,7 @@ class TrackerTest(unittest.TestCase):
 
     def test_latest_visible_run_and_links(self):
         groups = tracker.threads(self.db, "host")["groups"]
-        self.assertEqual([len(v) for v in groups.values()], [0, 1, 1])
+        self.assertEqual([len(v) for v in groups.values()], [0, 0, 1, 1])
         row = groups["working"][0]
         self.assertEqual(row["link"], "t3code://threads/host/mcp%3Aone")
         self.assertTrue(row["title"].startswith("<img"))
@@ -49,11 +49,36 @@ class TrackerTest(unittest.TestCase):
     def test_requests_override_run_until_resolved(self):
         self.db.execute("""INSERT INTO orchestration_v2_projection_runtime_requests
                            VALUES ('mcp:one','user_input','pending',1)""")
-        self.assertEqual(tracker.threads(self.db, "host")["groups"]["pending"][0]["reason"], "input")
+        snapshot = tracker.threads(self.db, "host")
+        self.assertEqual(snapshot["groups"]["input"][0]["reason"], "reply")
+        self.assertEqual(snapshot["totals"], dict(input=1, pending=0, working=0, done=1, failed=0))
+        self.assertEqual(tracker.threads(self.db, "host", details=False)["totals"], snapshot["totals"])
         self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='resolved'")
         self.assertEqual(len(tracker.threads(self.db, "host")["groups"]["working"]), 1)
         self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='pending', kind='command'")
         self.assertEqual(tracker.threads(self.db, "host")["groups"]["pending"][0]["reason"], "approval")
+
+    def test_approval_precedes_input_without_double_counting(self):
+        self.db.executescript("""
+            INSERT INTO orchestration_v2_projection_runtime_requests VALUES
+                ('mcp:one','command','pending',1), ('mcp:one','user_input','pending',2);
+        """)
+        result = tracker.threads(self.db, "host")
+        self.assertEqual(result["groups"]["pending"][0]["reason"], "approval")
+        self.assertEqual(result["totals"]["input"], 0)
+        self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='resolved' WHERE kind='command'")
+        self.assertEqual(tracker.threads(self.db, "host")["totals"]["input"], 1)
+
+    def test_input_limit_and_scroll_counts(self):
+        for n in range(25):
+            tid = f"question-{n:02d}"
+            self.db.execute("INSERT INTO orchestration_v2_projection_threads VALUES (?,?,1,?,NULL,NULL,'{}')",
+                            (tid, tid, n))
+            self.db.execute("INSERT INTO orchestration_v2_projection_runtime_requests VALUES (?,'user_input','pending',1)", (tid,))
+        result = tracker.threads(self.db, "host")
+        self.assertEqual(result["totals"]["input"], 25)
+        self.assertEqual(len(result["groups"]["input"]), 20)
+        self.assertEqual(result["groups"]["input"][0]["title"], "question-24")
 
     def test_large_history_limits_details_but_counts_hidden_failures(self):
         self.db.executescript("""
@@ -74,7 +99,7 @@ class TrackerTest(unittest.TestCase):
         """)
         full = tracker.threads(self.db, "host")
         summary = tracker.threads(self.db, "host", details=False)
-        self.assertEqual(summary["totals"], dict(pending=1020, working=990, done=990, failed=30))
+        self.assertEqual(summary["totals"], dict(input=0, pending=1020, working=990, done=990, failed=30))
         self.assertEqual(summary["totals"], full["totals"])
         self.assertIsNone(summary["groups"])
         for key, newest in (("pending", 3000), ("working", 2998), ("done", 2999)):
@@ -87,7 +112,7 @@ class TrackerTest(unittest.TestCase):
     def test_empty_summary(self):
         self.db.execute("DELETE FROM orchestration_v2_projection_threads")
         self.assertEqual(tracker.threads(self.db, "host")["totals"],
-                         dict(pending=0, working=0, done=0, failed=0))
+                         dict(input=0, pending=0, working=0, done=0, failed=0))
 
     def test_host_icon_prefers_configuration_then_detected_machine(self):
         with tempfile.TemporaryDirectory() as directory, patch("tracker.http.client.HTTPConnection") as http:

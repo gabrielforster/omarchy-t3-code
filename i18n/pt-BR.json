@@ -8,7 +8,7 @@
   "done": "Concluídas",
   "waiting": "Aguardando",
   "approval": "Aprovação necessária",
-  "input": "Aguarda resposta",
+  "input": "Resposta necessária",
   "queued": "Na fila",
   "preparing": "Preparando",
   "starting": "Iniciando",
@@ -43,5 +43,7 @@
   "start": "Abra o T3 Code e reabra este painel",
   "node": "Ao vivo requer Node.js 24.2+",
   "cli": "Ao vivo requer a CLI t3",
-  "latest": "Últimas %1"
+  "latest": "Últimas %1",
+  "reply": "Aguarda resposta",
+  "inputSummary": "%1 aguardando resposta · %2 pendentes · %3 em curso · %4 concluídas"
 }

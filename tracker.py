@@ -11,7 +11,7 @@ from urllib.parse import quote
 HOME = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3") / "userdata"
 ID = re.compile(r"[a-zA-Z0-9_:-]{1,128}")
 ROW_LIMIT = 20
-GROUPS = ("pending", "working", "done")
+GROUPS = ("input", "pending", "working", "done")
 
 # Classify once within the snapshot. Only fetch display text for the top
 # rows, and skip sorting and display joins entirely for bar-only refreshes.
@@ -21,7 +21,7 @@ WITH latest AS MATERIALIZED (
            coalesce(r.completed_at,r.requested_at,t.updated_at) AS stamp,
            (SELECT kind FROM orchestration_v2_projection_runtime_requests q
             WHERE q.thread_id=t.thread_id AND q.status='pending'
-            ORDER BY created_at DESC LIMIT 1) AS request
+            ORDER BY (kind='user_input'), created_at DESC LIMIT 1) AS request
     FROM orchestration_v2_projection_threads t
     LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
         SELECT run_id FROM orchestration_v2_projection_runs
@@ -31,11 +31,12 @@ WITH latest AS MATERIALIZED (
       AND json_extract(t.payload_json,'$.settledAt') IS NULL
 ), classified AS MATERIALIZED (
     SELECT thread_id, stamp,
-           CASE WHEN request IS NOT NULL THEN 'pending'
+           CASE WHEN request='user_input' THEN 'input'
+                WHEN request IS NOT NULL THEN 'pending'
                 WHEN status IN ('running','starting','preparing','queued') THEN 'working'
                 WHEN status='completed' THEN 'done'
                 ELSE 'pending' END AS bucket,
-           CASE WHEN request='user_input' THEN 'input'
+           CASE WHEN request='user_input' THEN 'reply'
                 WHEN request IS NOT NULL THEN 'approval'
                 WHEN status='completed' THEN 'done'
                 WHEN status IN ('running','starting','preparing','queued','failed',
@@ -162,7 +163,11 @@ def snapshot():
                          details=sys.argv[1:] != ["summary"])
         # A running shell can retain the previous QML after an update.
         # Its no-argument command expects just the three (now bounded) arrays.
-        return result if sys.argv[1:] else result["groups"]
+        if sys.argv[1:]:
+            return result
+        groups = result["groups"]
+        groups["pending"] = (groups.pop("input") + groups["pending"])[:ROW_LIMIT]
+        return groups
 
 
 if __name__ == "__main__":

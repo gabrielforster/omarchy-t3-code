@@ -33,7 +33,7 @@ BarWidget {
   readonly property bool showRows: popupOpen && !showDevices
   readonly property var dataSet: showDevices ? devices : showRows ? threads?.groups : null
   // Share six visible row slots fairly. Short sections give spare slots
-  // to longer ones, keeping all three headings on screen at normal sizes.
+  // to longer ones, keeping all headings on screen at normal sizes.
   readonly property var slotsByGroup: {
     const sizes = {}
     const keys = Object.keys(dataSet || {})
@@ -49,15 +49,17 @@ BarWidget {
     }
     return sizes
   }
+  readonly property int inputCount: threads?.totals.input ?? 0
   readonly property int pending: threads ? threads.totals.pending : 0
   readonly property int working: threads ? threads.totals.working : 0
   readonly property int failed: threads ? threads.totals.failed : 0
-  readonly property string priority: threads === null || failed ? "failed" : pending ? "pending" :
+  readonly property string priority: threads === null || failed ? "failed" : inputCount ? "input" : pending ? "pending" :
     working ? "working" : threads?.totals.done ? "done" : ""
   readonly property color ink: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
   readonly property string helper: decodeURIComponent(Qt.resolvedUrl("tracker.py").toString().slice(7))
   readonly property string summary: setupHint || (!threads ? strings.t(threads === null ? "error" : "loading")
+    : inputCount ? strings.t("inputSummary").arg(num(inputCount)).arg(num(pending)).arg(num(working)).arg(num(threads.totals.done))
     : strings.t("summary").arg(num(pending)).arg(num(working)).arg(num(threads.totals.done)))
   readonly property string deviceSummary: tools && !canStream ? (setupHint || strings.t(tools.live)) :
     !devices ? strings.t(devices === null ? "deviceError" : "loading")
@@ -70,6 +72,7 @@ BarWidget {
   function tint(status, background) {
     const light = background.r * 0.299 + background.g * 0.587 + background.b * 0.114 > 0.55
     switch (status) {
+      case "input": return light ? "#5145bb" : "#b3adff"
       case "pending": return light ? "#975700" : "#ffbe61"
       case "failed": return light ? "#bb2843" : "#ff808c"
       case "working": return light ? "#1164b4" : "#80bfff"
@@ -262,6 +265,7 @@ BarWidget {
       }
       Repeater {
         model: root.vertical ? [] : [
+          { status: "input", icon: "󱜻", count: root.inputCount },
           { status: "pending", icon: "󰗖", count: root.pending - root.failed },
           { status: "failed", icon: "󰅚", count: root.failed },
           { status: "working", icon: "", count: root.working }
@@ -337,7 +341,7 @@ BarWidget {
     owner: root
     open: root.popupOpen
     contentWidth: fittedContentWidth(Style.space(410))
-    contentHeight: fittedContentHeight(header.height + Math.min(rows.height, Style.space(420)) + footer.height)
+    contentHeight: fittedContentHeight(header.height + Math.min(rows.height, Style.space(454)) + footer.height)
 
     Column {
       id: header
@@ -363,7 +367,13 @@ BarWidget {
           Layout.fillWidth: true
           spacing: Style.space(3)
           Label { text: "T3 Code"; font.bold: true; font.pixelSize: Style.font.heading }
-          Label { width: parent.width; opacity: 0.74; text: root.showDevices ? root.deviceSummary : root.summary }
+          Label {
+            width: parent.width
+            opacity: 0.74
+            maximumLineCount: 2
+            wrapMode: Text.WordWrap
+            text: root.showDevices ? root.deviceSummary : root.summary
+          }
         }
       }
       Row {
@@ -411,7 +421,7 @@ BarWidget {
                              : root.showDevices ? root.deviceSummary : root.summary
         }
         Repeater {
-          model: !root.showDevices ? ["pending", "working", "done"] :
+          model: !root.showDevices ? ["input", "pending", "working", "done"] :
             root.liveDevices ? ["connected", "offline", "trusted"] : ["sessions", "trusted"]
           Column {
             id: section
@@ -493,6 +503,7 @@ BarWidget {
                     font.pixelSize: Style.space(20)
                     color: row.modelData.reason === "failed" ? root.tint("failed", Commons.Color.popups.background) : section.tint
                     text: root.showDevices ? root.deviceGlyph(row.modelData.icon) :
+                      section.modelData === "input" ? "󱜻" :
                       section.modelData === "done" ? "󰗡" :
                       row.modelData.reason === "failed" ? "󰅚" : "󰗖"
                   }

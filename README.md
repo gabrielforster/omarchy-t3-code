@@ -2,7 +2,7 @@
 
 An Omarchy bar widget for the local T3 Code host. Left-click **T3** for threads, right-click for devices, or use the tabs. Scroll through the list and click a thread to open it in T3 Code.
 
-![T3 Code popup with fictional pending, working and completed threads](preview.png)
+![T3 Code popup with fictional input, pending, working and completed threads](preview.png)
 
 The preview uses fictional data. This is an independent community plugin.
 
@@ -36,18 +36,19 @@ Update a Git-managed install with `omarchy plugin update io.github.gabrielforste
 
 ## Using the widget
 
-The bar separates pending (amber), failed (red) and working (blue) counts. The T3 dot shows the highest priority state and turns green when only completed threads remain. Hover for the summary, which includes failures in the pending total.
+The bar separates input (indigo), pending (amber), failed (red) and working (blue) counts. The T3 dot shows the highest priority state and turns green when only completed threads remain. Hover for the summary, which includes failures in the pending total.
 
 | Section | What it includes |
 | --- | --- |
-| Pending | Questions, approvals, waiting, interrupted, failed, cancelled and idle threads. Each row shows the reason. |
+| Input | Threads waiting for your reply. Click a row to answer in T3 Code. |
+| Pending | Approvals, waiting, interrupted, failed, cancelled and idle threads. Each row shows the reason. |
 | Working | Queued, preparing, starting and running work. |
 | Done | Threads whose latest run completed. |
 | Devices | Connected sessions in green, offline sessions with their last connection times, and trusted devices without a session. |
 
 Each status has its own scrollbar. Scroll over a list or drag its thumb to see the 20 most recent threads in that status. The section heading and bar count every matching thread, including failures outside the visible list. Open T3 Code to browse older threads.
 
-Counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
+Counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. A thread with both an approval and a question stays in Pending until the approval is resolved. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
 
 **Notify when work stops** sends a desktop notification when the observed working count drops to zero, including when work pauses for input. The switch applies to this bar instance until the shell reloads. Runs that start and finish between checks can be missed.
 
