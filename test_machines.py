@@ -42,6 +42,12 @@ class MachinesTest(unittest.TestCase):
         self.assertEqual(rows[1]["link"], "t3code://threads/remote/mcp%3A19")
         self.assertIsNone(machines.combined(False)["groups"])
 
+    def test_alerts_keep_both_hosts_before_global_limit(self):
+        result = machines.combined(True, alerts=True)
+        self.assertEqual(len(result["groups"]["input"]), 20)
+        self.assertEqual([(host["id"], len(host["rows"])) for host in result["hosts"]],
+                         [("local", 20), ("remote", 20)])
+
     def test_offline_and_wrong_environment(self):
         self.fetch.side_effect = TimeoutError
         result = machines.combined(True)

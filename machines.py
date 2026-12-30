@@ -130,13 +130,19 @@ def validated(data, env, name, details):
                     raise ValueError("Invalid status")
                 groups[key].append(dict(title=tracker.clean(row["title"]), detail=tracker.clean(row["detail"]),
                     machine=tracker.clean(name)[:40], icon=icon if icon in tracker.MACHINES else "desktop",
-                    reason=row["reason"], link=link, at=at if type(at) is int and 0 < at < 10**11 else None))
+                    reason=row["reason"], event=str(row.get("event") or "")[:48], link=link, at=at if type(at) is int and 0 < at < 10**11 else None))
     return dict(totals=totals, groups=groups if details else None)
 
 
-def combined(details):
+def alert_host(env, groups):
+    return dict(id=env, rows=[row for group in groups.values() for row in group])
+
+
+def combined(details, alerts=False):
     here = local(details)
     result = validated(here, here["environment"], socket.gethostname(), details)
+    if alerts and details:
+        result["hosts"] = [alert_host(here["environment"], result["groups"])]
     result["unavailable"] = []
     try:
         peers = json.loads(CONFIG.read_text())
@@ -169,6 +175,8 @@ def combined(details):
             for key in result["totals"]:
                 result["totals"][key] += remote["totals"][key]
             if details:
+                if alerts:
+                    result["hosts"].append(alert_host(env, remote["groups"]))
                 for key, rows in result["groups"].items():
                     rows.extend(remote["groups"][key])
                     rows.sort(key=lambda r: r["at"] or 0, reverse=True)
@@ -183,6 +191,6 @@ if __name__ == "__main__":
         pair(*sys.argv[2:])
     else:
         try:
-            print(json.dumps(combined(sys.argv[1:] == ["details"])))
+            print(json.dumps(combined(sys.argv[1:] in (["details"], ["alerts"]), sys.argv[1:] == ["alerts"])))
         except ERRORS:
             print("null")

@@ -48,5 +48,15 @@
   "inputSummary": "%1 input · %2 pending · %3 working · %4 done",
   "allMachines": "All machines",
   "thisMachine": "This machine",
-  "partial": "Unavailable"
+  "partial": "Unavailable",
+  "notifications": "Notifications",
+  "on": "On",
+  "off": "Off",
+  "attention": "Replies, approvals and problems",
+  "completions": "Thread completed",
+  "testAlert": "Send test notification",
+  "sample": "T3 Code notifications are working.",
+  "openThread": "Open thread",
+  "updates": "Thread updates · %1",
+  "review": "Check the Threads tab for details."
 }

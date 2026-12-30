@@ -48,5 +48,15 @@
   "inputSummary": "%1 aguardando resposta · %2 pendentes · %3 em curso · %4 concluídas",
   "allMachines": "Todas as máquinas",
   "thisMachine": "Esta máquina",
-  "partial": "Indisponível"
+  "partial": "Indisponível",
+  "notifications": "Notificações",
+  "on": "Ativadas",
+  "off": "Desativadas",
+  "attention": "Respostas, aprovações e problemas",
+  "completions": "Conversa concluída",
+  "testAlert": "Enviar notificação de teste",
+  "sample": "As notificações do T3 Code estão funcionando.",
+  "openThread": "Abrir conversa",
+  "updates": "Atualizações de conversas · %1",
+  "review": "Veja os detalhes na aba Conversas."
 }

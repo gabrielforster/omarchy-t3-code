@@ -50,7 +50,13 @@ Each status has its own scrollbar. Scroll over a list or drag its thumb to see t
 
 By default, counts cover threads on this host. Settled, archived and deleted threads are excluded. Pending requests take priority over run status. A thread with both an approval and a question stays in Pending until the approval is resolved. Rolled-back runs are ignored. Device rows describe sessions, so one physical device may have multiple entries. Bot sessions and the monitor itself are hidden.
 
-**Notify when work stops** sends a desktop notification when the observed working count drops to zero, including when work pauses for input. The switch applies to this bar instance until the shell reloads. Runs that start and finish between checks can be missed.
+### Desktop notifications
+
+Open **Threads → Notifications** to change alerts or send a test. Omarchy saves these switches in the widget’s bar settings. **Replies, approvals and problems** is on by default. It covers requests for input or approval, waiting, failed and interrupted runs. **Thread completed** and **Notify when work stops** are optional. The latter fires when the observed working count reaches zero, including pauses for input. A thread alert takes precedence over a simultaneous stop alert.
+
+Alerts show thread and project titles, plus the machine when paired. These can appear in desktop notification history. Use **Open thread** to jump to T3 Code when notification actions and the T3 handler are available. More than three changes in one poll produce one summary. The first snapshot for each host and changes of machine filter establish a baseline silently. Missing peers do not trigger stop alerts.
+
+Alerts follow the selected machine filter. Polling sees up to 20 recent threads per status per host. Changes between polls or outside that window can be missed. Older peers may not distinguish consecutive requests on the same run.
 
 ### Pair machines (optional)
 
@@ -96,7 +102,7 @@ omarchy plugin remove io.github.gabrielforster.t3-code
 
 ## Data and troubleshooting
 
-The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. While the popup is closed or showing Devices, the thread query returns counts only. Opening Threads fetches up to 20 rows per status from SQLite. Device queries only run while viewing Devices. T3 server connections stay local. Optional peer connections exchange thread snapshots in memory. Thread titles and device labels are displayed as plain text.
+The helper opens `~/.t3/userdata/statev2.sqlite` in read-only mode and reads the environment ID for links. It respects `T3CODE_HOME` in the shell environment. It checks threads every 15 seconds when idle and every 5 seconds while working or open. Opening Threads or enabling per-thread notifications fetches up to 20 rows per status from SQLite and each selected peer, including during background polling for alerts. Otherwise the widget requests counts only. Device queries only run while viewing Devices. T3 server connections stay local. Optional peer connections exchange thread snapshots in memory. Thread titles and device labels are displayed as plain text.
 
 T3's internal schema can change. A question mark on the bar means the thread snapshot is unavailable. Check that the data directory is correct and that T3 has initialized its database. The following diagnostics print local display data, which may include private titles.
 
@@ -110,7 +116,7 @@ python3 tracker.py devices
 
 ```sh
 python3 -m unittest -v
-node --test presence.test.mjs
+node --test *.test.mjs
 omarchy plugin validate .
 omarchy agent look plugin .
 ```

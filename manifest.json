@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.gabrielforster.t3-code",
   "name": "T3 Code",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "gabrielforster",
   "license": "MIT",
-  "description": "Track T3 Code threads across machines and local device sessions",
+  "description": "Track T3 Code threads across machines and get desktop alerts for requests and failures",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Tracker.qml" },
   "barWidget": {

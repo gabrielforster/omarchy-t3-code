@@ -1,4 +1,5 @@
 import QtQuick
+import "Alerts.js" as Alerts
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Shapes
@@ -16,7 +17,15 @@ BarWidget {
 
   property bool popupOpen: false
   property bool showDevices: false
-  property bool notify: false
+  property bool expandedAlerts: false
+  property var history: new Map()
+  readonly property bool attention: setting("attention", true)
+  readonly property bool completions: setting("completions", false)
+  readonly property bool notify: setting("notify", false)
+  readonly property bool tracking: !!tools?.notify && (attention || completions)
+  readonly property string notifier: decodeURIComponent(Qt.resolvedUrl("notify.py").toString().slice(7))
+  onAggregateChanged: { history = new Map(); wasWorking = false }
+  onTrackingChanged: history = new Map()
   property bool wasWorking: false
   property var tools: null
   readonly property bool canRead: !!tools?.python && !!tools?.data
@@ -98,13 +107,42 @@ BarWidget {
   function decode(text) {
     try { return JSON.parse(text) } catch (_) { return null }
   }
+  function sendAlert(summary, body, link) {
+    Quickshell.execDetached(["python3", "-B", notifier, summary, body,
+      root.tools?.links ? link : "", strings.t("openThread")])
+  }
+  function checkAlerts(next) {
+    if (!next || !root.tools?.notify || root.bar?.sessionLocked) return
+    const widgets = root.bar?.moduleWidgets?.(root.moduleName)
+    if (widgets?.length && widgets[0] !== root) return
+    let alerts = []
+    if (tracking && next.groups && (!aggregate || next.hosts)) {
+      const hosts = next.hosts || [{id: "local", rows: [].concat(...Object.values(next.groups))}]
+      alerts = Alerts.changes(history, hosts, completions)
+        .filter(row => attention || row.reason === "done")
+    }
+    if (alerts.length > 3) {
+      sendAlert(strings.t("updates").arg(num(alerts.length)), strings.t("review"), "")
+    } else {
+      for (const row of alerts) {
+        const context = [row.machine, row.detail].filter(Boolean).join(" · ")
+        sendAlert(strings.t(row.reason), [row.title, context].filter(Boolean).join("\n"), row.link)
+      }
+    }
+    if (!next.unavailable?.length) {
+      if (!alerts.length && wasWorking && !next.totals.working && notify)
+        sendAlert(strings.t("finished"), "", "")
+      wasWorking = next.totals.working > 0
+    }
+  }
   function refresh() {
     now = Date.now()
     if (!canRead) return
     if (threadReader.running) threadReader.again = true
     else {
       threadReader.combined = aggregate
-      threadReader.details = showRows
+      threadReader.details = showRows || tracking
+      threadReader.alerts = tracking && aggregate
       threadReader.running = true
     }
     if (watching && !liveDevices) deviceReader.running = true
@@ -161,8 +199,9 @@ BarWidget {
     id: threadReader
     property bool combined: false
     property bool details: false
+    property bool alerts: false
     property bool again: false
-    command: ["python3", "-B", combined ? root.machineHelper : root.helper, details ? "details" : "summary"]
+    command: ["python3", "-B", combined ? root.machineHelper : root.helper, alerts ? "alerts" : details ? "details" : "summary"]
     onExited: {
       if (again) {
         again = false
@@ -173,9 +212,8 @@ BarWidget {
       onStreamFinished: {
         let next = root.decode(text)
         if (threadReader.combined !== root.aggregate) return
-        if (next && !next.unavailable?.length && root.wasWorking && !next.totals.working && root.notify && root.tools?.notify)
-          Quickshell.execDetached(["notify-send", "T3 Code", strings.t("finished")])
-        if (next && !next.unavailable?.length) root.wasWorking = next.totals.working > 0
+        root.checkAlerts(next)
+        if (next) delete next.hosts
         if (JSON.stringify(root.threads) !== JSON.stringify(next)) root.threads = next
       }
     }
@@ -610,9 +648,46 @@ BarWidget {
         visible: !root.showDevices && !!root.tools?.notify
         width: parent.width
         height: Style.space(37)
-        onClicked: root.notify = !root.notify
-        Label { anchors.verticalCenter: parent.verticalCenter; leftPadding: Style.space(8); text: "󰂚   " + strings.t("notify") }
-        Label { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; rightPadding: Style.space(8); text: root.notify ? "󰔡" : "󰨙"; color: root.notify ? root.accent : root.ink; font.pixelSize: Style.font.heading }
+        onClicked: root.expandedAlerts = !root.expandedAlerts
+        Label { anchors.verticalCenter: parent.verticalCenter; leftPadding: Style.space(8); text: "󰂚   " + strings.t("notifications") }
+        Label {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          rightPadding: Style.space(8)
+          text: (root.tracking || root.notify ? strings.t("on") : strings.t("off")) + (root.expandedAlerts ? "  ▴" : "  ▾")
+          color: root.tracking || root.notify ? root.accent : root.ink
+        }
+      }
+      Repeater {
+        model: root.expandedAlerts && !root.showDevices && root.tools?.notify
+          ? ["attention", "completions", "notify", "testAlert"] : []
+        Action {
+          required property string modelData
+          readonly property bool test: modelData === "testAlert"
+          readonly property bool active: !test && root[modelData]
+          width: parent.width
+          height: Style.space(32)
+          onClicked: {
+            if (test) root.sendAlert(strings.t("testAlert"), strings.t("sample"), "")
+            else Quickshell.execDetached(["omarchy", "bar", "set", root.moduleName,
+              modelData, active ? "false" : "true", "--json"])
+          }
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - Style.space(40)
+            leftPadding: Style.space(24)
+            text: strings.t(parent.modelData)
+            color: parent.test ? root.accent : root.ink
+          }
+          Label {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            rightPadding: Style.space(8)
+            text: parent.test ? "›" : parent.active ? "󰔡" : "󰨙"
+            color: parent.active ? root.accent : root.ink
+            font.pixelSize: Style.font.heading
+          }
+        }
       }
       Action {
         width: parent.width

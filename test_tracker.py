@@ -58,6 +58,13 @@ class TrackerTest(unittest.TestCase):
         self.db.execute("UPDATE orchestration_v2_projection_runtime_requests SET status='pending', kind='command'")
         self.assertEqual(tracker.threads(self.db, "host")["groups"]["pending"][0]["reason"], "approval")
 
+    def test_new_question_on_old_run_uses_request_timestamp(self):
+        stamp = "2026-12-29T10:00:00.321Z"
+        self.db.execute("INSERT INTO orchestration_v2_projection_runtime_requests VALUES ('mcp:one','user_input','pending',?)", (stamp,))
+        row = tracker.threads(self.db, "host")["groups"]["input"][0]
+        self.assertEqual(row["event"], stamp)
+        self.assertIsInstance(row["at"], int)
+
     def test_approval_precedes_input_without_double_counting(self):
         self.db.executescript("""
             INSERT INTO orchestration_v2_projection_runtime_requests VALUES

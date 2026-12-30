@@ -19,7 +19,7 @@ CLASSIFIED = """
 WITH latest AS MATERIALIZED (
     SELECT t.thread_id, r.status,
            coalesce(r.completed_at,r.requested_at,t.updated_at) AS stamp,
-           (SELECT kind FROM orchestration_v2_projection_runtime_requests q
+           (SELECT json_array(kind, created_at) FROM orchestration_v2_projection_runtime_requests q
             WHERE q.thread_id=t.thread_id AND q.status='pending'
             ORDER BY (kind='user_input'), created_at DESC LIMIT 1) AS request
     FROM orchestration_v2_projection_threads t
@@ -30,13 +30,13 @@ WITH latest AS MATERIALIZED (
     WHERE t.archived_at IS NULL AND t.deleted_at IS NULL
       AND json_extract(t.payload_json,'$.settledAt') IS NULL
 ), classified AS MATERIALIZED (
-    SELECT thread_id, stamp,
-           CASE WHEN request='user_input' THEN 'input'
+    SELECT thread_id, coalesce(json_extract(request, '$[1]'), stamp) AS stamp, stamp AS run_stamp,
+           CASE WHEN json_extract(request, '$[0]')='user_input' THEN 'input'
                 WHEN request IS NOT NULL THEN 'pending'
                 WHEN status IN ('running','starting','preparing','queued') THEN 'working'
                 WHEN status='completed' THEN 'done'
                 ELSE 'pending' END AS bucket,
-           CASE WHEN request='user_input' THEN 'reply'
+           CASE WHEN json_extract(request, '$[0]')='user_input' THEN 'reply'
                 WHEN request IS NOT NULL THEN 'approval'
                 WHEN status='completed' THEN 'done'
                 WHEN status IN ('running','starting','preparing','queued','failed',
@@ -46,24 +46,24 @@ WITH latest AS MATERIALIZED (
 )
 """
 TOTALS = """
-SELECT bucket, count(*), sum(reason='failed'), NULL, NULL, NULL, NULL, NULL
+SELECT bucket, count(*), sum(reason='failed'), NULL, NULL, NULL, NULL, NULL, NULL
 FROM classified GROUP BY bucket
 """
 # GROUPS contains only fixed, internal SQL literals.
 TOP_ROWS = " UNION ALL ".join(
     f"""SELECT * FROM (SELECT * FROM classified WHERE bucket='{bucket}'
-                       ORDER BY stamp DESC, thread_id LIMIT :limit)"""
+                       ORDER BY stamp DESC, run_stamp DESC, thread_id LIMIT :limit)"""
     for bucket in GROUPS
 )
 DETAILS = f"""
 UNION ALL
 SELECT * FROM (
     SELECT c.bucket, NULL, NULL, c.thread_id, substr(t.title,1,200),
-           substr(p.title,1,100), c.reason, unixepoch(c.stamp)
+           substr(p.title,1,100), c.reason, unixepoch(c.stamp), c.stamp
     FROM ({TOP_ROWS}) c
     JOIN orchestration_v2_projection_threads t ON t.thread_id=c.thread_id
     LEFT JOIN projection_projects p ON p.project_id=t.project_id
-    ORDER BY c.stamp DESC, c.thread_id
+    ORDER BY c.stamp DESC, c.run_stamp DESC, c.thread_id
 )
 """
 
@@ -76,7 +76,7 @@ def threads(db, environment, details=True):
     totals = dict.fromkeys((*GROUPS, "failed"), 0)
     groups = {key: [] for key in GROUPS}
     query = CLASSIFIED + TOTALS + (DETAILS if details else "")
-    for group, count, failed, tid, title, project, reason, at in db.execute(query, {"limit": ROW_LIMIT}):
+    for group, count, failed, tid, title, project, reason, at, event in db.execute(query, {"limit": ROW_LIMIT}):
         if count is not None:
             totals[group] = count
             totals["failed"] += failed
@@ -85,7 +85,7 @@ def threads(db, environment, details=True):
         if ID.fullmatch(environment) and ID.fullmatch(tid):
             link = f"t3code://threads/{quote(environment)}/{quote(tid)}"
         groups[group].append(dict(title=clean(title), detail=clean(project),
-                                  reason=reason, at=at, link=link))
+                                  reason=reason, at=at, event=str(event or "")[:48], link=link))
     return dict(totals=totals, groups=groups if details else None)
 
 
